@@ -2,22 +2,17 @@ package main
 
 import (
 	"fmt"
+	"os"
 
-	"github.com/Vik-cmd-lab/AptStore/internal/apt"
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/Vik-cmd-lab/AptStore/internal/ui"
 )
 
 func main() {
-	pkgs, err := apt.ListInstalled()
-	if err != nil {
-		fmt.Println("Ошибка:", err)
-		return
-	}
-	fmt.Printf("Установлено пакетов: %d\n", len(pkgs))
-	for i, p := range pkgs {
-		if i >= 5 {
-			fmt.Printf("... и ещё %d\n", len(pkgs)-5)
-			break
-		}
-		fmt.Println(" -", p.Name)
+	p := tea.NewProgram(ui.NewModel(), tea.WithAltScreen())
+	if _, err := p.Run(); err != nil {
+		fmt.Println("ошибка:", err)
+		os.Exit(1)
 	}
 }
