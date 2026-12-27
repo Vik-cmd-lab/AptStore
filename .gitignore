@@ -1,0 +1,16 @@
+# бинарники
+/aptstore
+*.exe
+
+# артефакты Go
+*.test
+*.out
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
