@@ -35,6 +35,10 @@ go build -o aptstore .
 
 > Run as a regular user. AptStore invokes `sudo apt` internally when needed.
 
+## Screenshots
+<img width="1920" height="1048" alt="AptStore, black theme" src="https://github.com/user-attachments/assets/2a7bf9aa-abf1-4e08-b97a-80ef9915bf3b" />
+
+
 ## Keybindings
 
 ### Main screen
