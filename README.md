@@ -34,3 +34,52 @@ go build -o aptstore .
 ```
 
 > Run as a regular user. AptStore invokes `sudo apt` internally when needed.
+
+## Keybindings
+
+### Main screen
+
+| Key | Action |
+|---|---|
+| `j` / `↓`, `k` / `↑` | Move selection in package list |
+| `/` | Start filtering packages by name |
+| `Enter` | Apply filter |
+| `Esc` | Clear filter / cancel modal |
+| `Tab` | Switch focus between package list and info pane |
+| `i` | Request install for selected package |
+| `r` | Request removal for selected package |
+| `q` / `Ctrl+C` | Quit |
+
+### Info pane (when focused with `Tab`)
+
+| Key | Action |
+|---|---|
+| `j` / `↓`, `k` / `↑` | Scroll line by line |
+| `f` / `Space` / `PgDn` | Scroll page down |
+| `b` / `PgUp` | Scroll page up |
+| `d` / `Ctrl+D` | Scroll half-page down |
+| `u` / `Ctrl+U` | Scroll half-page up |
+
+### Confirmation modal
+
+| Key | Action |
+|---|---|
+| `y` / `Y` / `Enter` | Confirm install or removal |
+| `n` / `N` / `Esc` | Cancel and return to list |
+| `Ctrl+C` | Quit |_
+
+## Roadmap
+
+- [x] Browse installed packages
+- [x] Package detail view with Nerd Font icons
+- [x] Install / remove with confirmation modal
+- [x] Adaptive TokyoNight styling and status footer
+- [ ] Browse all available APT packages (toggle installed/all)
+- [ ] Help overlay (`?`) with all keybindings
+- [ ] Manual list refresh
+- [ ] Improved performance for large package lists (~80k packages)
+- [ ] Prebuilt binaries via GitHub Releases
+
+## License
+
+MIT — see [LICENSE](LICENSE).
