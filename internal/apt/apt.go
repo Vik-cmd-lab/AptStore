@@ -3,6 +3,7 @@ package apt
 
 import (
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -48,17 +49,103 @@ func Info(name string) (string, error) {
 	if err != nil || len(out) == 0 {
 		out, err = exec.Command("apt-cache", "policy", name).Output()
 	}
-
 	if err != nil {
 		return "", err
 	}
 
-	// ограничиываем вывод 60 строками что бы не грузить viewport.
-	lines := strings.Split(string(out), "\n")
-	if len(lines) > 60 {
-		lines = lines[:60]
+	// Берём только первый блок (первую версию пакета)
+	stanza := strings.Split(string(out), "\n\n")[0]
+	fields := parseStanza(stanza)
+
+	var b strings.Builder
+
+	pkgName := fields["Package"]
+	if pkgName == "" {
+		pkgName = name
 	}
-	return strings.Join(lines, "\n"), nil
+	b.WriteString(pkgName + "\n")
+
+	if v := fields["Version"]; v != "" {
+		b.WriteString("Version:    " + v + "\n")
+	}
+	if s := fields["Section"]; s != "" {
+		b.WriteString("Section:    " + s + "\n")
+	}
+	if s := fields["Size"]; s != "" {
+		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+			b.WriteString("Size:       " + formatBytes(n) + "\n")
+		}
+	}
+	if s := fields["Installed-Size"]; s != "" {
+		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+			b.WriteString("Installed:  " + formatKB(n) + "\n")
+		}
+	}
+	if h := fields["Homepage"]; h != "" {
+		b.WriteString("Homepage:   " + h + "\n")
+	}
+	if d := fields["Depends"]; d != "" {
+		b.WriteString("Depends:    " + d + "\n")
+	}
+	if r := fields["Recommends"]; r != "" {
+		b.WriteString("Recommends: " + r + "\n")
+	}
+
+	// Описание: сначала пробуем Description-en, потом Description
+	desc := fields["Description-en"]
+	if desc == "" {
+		desc = fields["Description"]
+	}
+	if desc != "" {
+		b.WriteString("\n" + desc)
+	}
+
+	return strings.TrimSpace(b.String()), nil
+}
+
+// parseStanza разбирает один блок полей формата apt-cache show.
+func parseStanza(stanza string) map[string]string {
+	fields := map[string]string{}
+	var currentKey string
+
+	for _, line := range strings.Split(stanza, "\n") {
+		if line == "" {
+			continue
+		}
+		// Строки-продолжения (описание) начинаются с пробела или таба
+		if line[0] == ' ' || line[0] == '\t' {
+			if currentKey != "" {
+				fields[currentKey] += "\n" + strings.TrimSpace(line)
+			}
+			continue
+		}
+		parts := strings.SplitN(line, ":", 2)
+		if len(parts) == 2 {
+			currentKey = strings.TrimSpace(parts[0])
+			fields[currentKey] = strings.TrimSpace(parts[1])
+		}
+	}
+	return fields
+}
+
+func formatBytes(b int64) string {
+	switch {
+	case b >= 1024*1024:
+		return strconv.FormatFloat(float64(b)/(1024*1024), 'f', 1, 64) + " MB"
+	case b >= 1024:
+		return strconv.FormatInt(b/1024, 10) + " KB"
+	default:
+		return strconv.FormatInt(b, 10) + " B"
+	}
+}
+
+func formatKB(kb int64) string {
+	switch {
+	case kb >= 1024:
+		return strconv.FormatFloat(float64(kb)/1024, 'f', 1, 64) + " MB"
+	default:
+		return strconv.FormatInt(kb, 10) + " KB"
+	}
 }
 
 func InstallCmd(name string) *exec.Cmd {
