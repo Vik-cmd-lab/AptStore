@@ -124,7 +124,7 @@ func NewModel() Model {
 		Bold(true)
 
 	vp := viewport.New()
-	vp.SetContent("Выберите пакет слева…")
+	vp.SetContent("Select a package…")
 
 	return Model{
 		list:      l,
@@ -158,7 +158,7 @@ func loadInfoCmd(name string) tea.Cmd {
 	return func() tea.Msg {
 		text, err := apt.Info(name)
 		if err != nil {
-			return infoMsg{name: name, text: "Не удалось получить информацию" + err.Error()}
+			return infoMsg{name: name, text: "Failed to obtain information" + err.Error()}
 		}
 		return infoMsg{name: name, text: text}
 	}
@@ -303,8 +303,8 @@ func (m Model) View() tea.View {
 	} else {
 		leftW := m.width/2 - 1
 		rightW := m.width - leftW - 1
-		leftPanel := renderPanel("Пакеты", m.list.View(), leftW, m.height-3, m.focusList)
-		rightPanel := renderPanel("Информация", m.vp.View(), rightW, m.height-3, !m.focusList)
+		leftPanel := renderPanel("Packages", m.list.View(), leftW, m.height-3, m.focusList)
+		rightPanel := renderPanel("Info", m.vp.View(), rightW, m.height-3, !m.focusList)
 		main := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, rightPanel)
 		content = lipgloss.JoinVertical(lipgloss.Left, main, m.renderFooter())
 	}
@@ -318,19 +318,19 @@ func (m Model) viewConfirm() string {
 	border := colGreen
 
 	if m.confirmAction == "install" {
-		verb = "Установить пакет"
+		verb = "Install package"
 		icon = "\uf019" // download / install
 		if m.confirmInst {
 			warning = "\n" + lipgloss.NewStyle().Foreground(colMuted).
-				Render("Пакет уже установлен — всё равно запустить apt install?")
+				Render("The package is already installed — should I still run apt install?")
 		}
 	} else {
-		verb = "Удалить пакет"
+		verb = "Delete package"
 		icon = "\uf1f8" // trash
 		border = colRed
 		if !m.confirmInst {
 			warning = "\n" + lipgloss.NewStyle().Foreground(colMuted).
-				Render("Пакет сейчас не установлен")
+				Render("Package not currently installed")
 		}
 	}
 
@@ -346,7 +346,7 @@ func (m Model) viewConfirm() string {
 		warning,
 		accent.Render("[y / Enter]"),
 		muted.Render("Да"),
-	) + "      " + accent.Render("[n / Esc]") + " " + muted.Render("Отмена")
+	) + "      " + accent.Render("[n / Esc]") + " " + muted.Render("Cancel")
 
 	dialog := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
