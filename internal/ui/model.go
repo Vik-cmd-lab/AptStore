@@ -38,6 +38,7 @@ func (m Model) renderFooter() string {
 		key("/", "filter"),
 		key("tab", "focus"),
 		key("q", "quit"),
+		key("a", "all/installed"),
 	}, descStyle.Render("  •  "))
 
 	if m.err != nil {
@@ -56,9 +57,9 @@ type item struct {
 
 // Title - то что видно в списке слева. Здесь рисуем иконку статуса.
 func (i item) Title() string {
-	icon := "\uf10c" // не установлен
+	icon := "\uf4aa" // not installed
 	if i.installed {
-		icon = "\uf00c"
+		icon = "\uf111"
 	}
 	return fmt.Sprintf("%s  %s", icon, i.name)
 }
@@ -94,13 +95,14 @@ type Model struct {
 	width     int
 	height    int
 	lastPkg   string
-	focusList bool // true - фокус на списке, false - на viewport
+	focusList bool // true - focus on list, false - on viewport
 	err       error
+	showAll   bool //
 
 	// Подтверждение (модалка):
-	confirmAction string //"" (нет), "install" или "remove"
-	confirmPkg    string // имя пакета
-	confirmInst   bool   // установлен ли?
+	confirmAction string // install" or "remove"
+	confirmPkg    string // package name
+	confirmInst   bool   // installed?
 }
 
 func NewModel() Model {
@@ -133,22 +135,42 @@ func NewModel() Model {
 	}
 }
 
-// Init вызывается один раз при старте. Грузим установленные пакеты.
+// Init вызывается один раз при старте.
 func (m Model) Init() tea.Cmd {
-	return loadInstalledCmd()
+	return loadPackagesCmd(m.showAll)
 }
 
-// 4. Команды (Cmd) - фоновые операции
+// 4. Commands (Cmd)
 
-func loadInstalledCmd() tea.Cmd {
+func loadPackagesCmd(showAll bool) tea.Cmd {
 	return func() tea.Msg {
-		pkgs, err := apt.ListInstalled()
+		// 1. В любом случае получаем множество установленных пакетов.
+		installedSet, err := apt.InstalledSet()
 		if err != nil {
 			return errMsg{err}
 		}
-		items := make([]list.Item, len(pkgs))
-		for i, p := range pkgs {
-			items[i] = item{name: p.Name, installed: p.Installed}
+
+		// 2. Если нужны только установленные — берём ключи из map.
+		if !showAll {
+			items := make([]list.Item, 0, len(installedSet))
+			for name := range installedSet {
+				items = append(items, item{name: name, installed: true})
+			}
+			return installedMsg(items)
+		}
+
+		// 3. Если нужны все — берём полный список и размечаем статусы.
+		allNames, err := apt.ListAll()
+		if err != nil {
+			return errMsg{err}
+		}
+
+		items := make([]list.Item, 0, len(allNames))
+		for _, name := range allNames {
+			items = append(items, item{
+				name:      name,
+				installed: installedSet[name], // проверка по map — мгновенная
+			})
 		}
 		return installedMsg(items)
 	}
@@ -210,7 +232,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = msg.err
 		}
 		// После установки/удаления перечитываем список установленных.
-		cmds = append(cmds, loadInstalledCmd())
+		cmds = append(cmds, loadPackagesCmd(m.showAll))
 
 	case errMsg:
 		m.err = msg.err
@@ -269,7 +291,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.confirmPkg = it.name
 					m.confirmInst = it.installed
 				}
+
 				return m, nil
+
+			case "a":
+				m.showAll = !m.showAll
+				m.list.SetItems(nil) // очищаем старый список
+				return m, loadPackagesCmd(m.showAll)
 			}
 		}
 	}
@@ -303,7 +331,11 @@ func (m Model) View() tea.View {
 	} else {
 		leftW := m.width/2 - 1
 		rightW := m.width - leftW - 1
-		leftPanel := renderPanel("Packages", m.list.View(), leftW, m.height-3, m.focusList)
+		title := "Packages (installed)"
+		if m.showAll {
+			title = "Packages (all)"
+		}
+		leftPanel := renderPanel(title, m.list.View(), leftW, m.height-3, m.focusList)
 		rightPanel := renderPanel("Info", m.vp.View(), rightW, m.height-3, !m.focusList)
 		main := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, rightPanel)
 		content = lipgloss.JoinVertical(lipgloss.Left, main, m.renderFooter())

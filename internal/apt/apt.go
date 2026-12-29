@@ -155,3 +155,40 @@ func InstallCmd(name string) *exec.Cmd {
 func RemoveCmd(name string) *exec.Cmd {
 	return exec.Command("sudo", "apt", "remove", "-y", name)
 }
+
+// InstalledSet возвращает множество имён установленных пакетов.
+// Это быстрее, чем вызывать IsInstalled для каждого пакета по отдельности.
+func InstalledSet() (map[string]bool, error) {
+	out, err := exec.Command(
+		"dpkg-query", "-W", "-f=${Package}\n",
+	).Output()
+	if err != nil {
+		return nil, err
+	}
+
+	set := make(map[string]bool)
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if line != "" {
+			set[line] = true
+		}
+	}
+	return set, nil
+}
+
+// ListAll возвращает список имён всех пакетов, известных APT (включая неустановленные).
+// Использует apt-cache pkgnames, который работает очень быстро.
+func ListAll() ([]string, error) {
+	out, err := exec.Command("apt-cache", "pkgnames").Output()
+	if err != nil {
+		return nil, err
+	}
+
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	result := make([]string, 0, len(lines))
+	for _, name := range lines {
+		if name != "" {
+			result = append(result, name)
+		}
+	}
+	return result, nil
+}
