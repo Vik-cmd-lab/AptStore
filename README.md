@@ -78,7 +78,7 @@ go build -o aptstore .
 - [x] Package detail view with Nerd Font icons
 - [x] Install / remove with confirmation modal
 - [x] Adaptive TokyoNight styling and status footer
-- [ ] Browse all available APT packages (toggle installed/all)
+- [x] Browse all available APT packages (toggle installed/all)
 - [ ] Help overlay (`?`) with all keybindings
 - [ ] Manual list refresh
 - [ ] Improved performance for large package lists (~80k packages)

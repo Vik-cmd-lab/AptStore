@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/viewport"
@@ -22,6 +23,16 @@ var (
 	colGreen  = compat.AdaptiveColor{Light: lipgloss.Color("#587539"), Dark: lipgloss.Color("#9ece6a")}
 	colRed    = compat.AdaptiveColor{Light: lipgloss.Color("#8c4351"), Dark: lipgloss.Color("#f7768e")}
 )
+
+var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+type spinnerTickMsg struct{}
+
+func spinnerTick() tea.Cmd {
+	return tea.Tick(90*time.Millisecond, func(time.Time) tea.Msg {
+		return spinnerTickMsg{}
+	})
+}
 
 func (m Model) renderFooter() string {
 	keyStyle := lipgloss.NewStyle().Foreground(colAccent).Bold(true)
@@ -52,6 +63,7 @@ func (m Model) renderFooter() string {
 
 type item struct {
 	name      string
+	lower     string
 	installed bool
 }
 
@@ -67,7 +79,7 @@ func (i item) Title() string {
 // Description не используем, но интерфейс требует
 func (i item) Description() string { return "" }
 
-func (i item) FilterValue() string { return i.name }
+func (i item) FilterValue() string { return i.lower }
 
 // 2. Сообщения (Msg) - то, что происходит в Update
 
@@ -90,14 +102,17 @@ type errMsg struct{ err error }
 // 3. Модель - всё состояние приложения
 
 type Model struct {
-	list      list.Model
-	vp        viewport.Model
-	width     int
-	height    int
-	lastPkg   string
-	focusList bool // true - focus on list, false - on viewport
-	err       error
-	showAll   bool //
+	list        list.Model
+	vp          viewport.Model
+	width       int
+	height      int
+	lastPkg     string
+	focusList   bool // true - focus on list, false - on viewport
+	err         error
+	showAll     bool
+	loading     bool
+	spinFrame   int
+	loadingText string
 
 	// Подтверждение (модалка):
 	confirmAction string // install" or "remove"
@@ -114,6 +129,7 @@ func NewModel() Model {
 	d.Styles.SelectedTitle = lipgloss.NewStyle().Foreground(colAccent).Background(colBg).Bold(true)
 	d.Styles.NormalTitle = d.Styles.NormalTitle.Background(colBg)
 	l := list.New(nil, d, 0, 0)
+	l.Filter = fastFilter
 	l.Title = "Пакеты"
 	l.SetShowTitle(false)
 	l.SetShowHelp(false)
@@ -129,15 +145,17 @@ func NewModel() Model {
 	vp.SetContent("Select a package…")
 
 	return Model{
-		list:      l,
-		vp:        vp,
-		focusList: true,
+		list:        l,
+		vp:          vp,
+		focusList:   true,
+		loading:     true,
+		loadingText: "Loading package index…",
 	}
 }
 
 // Init вызывается один раз при старте.
 func (m Model) Init() tea.Cmd {
-	return loadPackagesCmd(m.showAll)
+	return tea.Batch(loadPackagesCmd(m.showAll), spinnerTick())
 }
 
 // 4. Commands (Cmd)
@@ -154,7 +172,7 @@ func loadPackagesCmd(showAll bool) tea.Cmd {
 		if !showAll {
 			items := make([]list.Item, 0, len(installedSet))
 			for name := range installedSet {
-				items = append(items, item{name: name, installed: true})
+				items = append(items, item{name: name, lower: strings.ToLower(name), installed: true})
 			}
 			return installedMsg(items)
 		}
@@ -169,7 +187,8 @@ func loadPackagesCmd(showAll bool) tea.Cmd {
 		for _, name := range allNames {
 			items = append(items, item{
 				name:      name,
-				installed: installedSet[name], // проверка по map — мгновенная
+				lower:     strings.ToLower(name),
+				installed: installedSet[name],
 			})
 		}
 		return installedMsg(items)
@@ -194,6 +213,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 
+	case spinnerTickMsg:
+		if !m.loading {
+			return m, nil
+		}
+		m.spinFrame++
+		return m, spinnerTick()
+
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		leftW := m.width/2 - 1
@@ -216,6 +242,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmds = append(cmds, loadInfoCmd(it.name))
 			}
 		}
+		m.loading = false
 
 	case infoMsg:
 		if msg.name == m.lastPkg {
@@ -232,12 +259,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = msg.err
 		}
 		// После установки/удаления перечитываем список установленных.
-		cmds = append(cmds, loadPackagesCmd(m.showAll))
+		m.loading = true
+		m.loadingText = "Refreshing package list…"
+		cmds = append(cmds, loadPackagesCmd(m.showAll), spinnerTick())
 
 	case errMsg:
 		m.err = msg.err
+		m.loading = false
 
 	case tea.KeyPressMsg:
+
+		if m.loading {
+			if msg.String() == "ctrl+c" || msg.String() == "q" {
+				return m, tea.Quit
+			}
+			return m, nil
+		}
+
 		// Если открыта модалка подтверждения — перехватываем все клавиши
 		if m.confirmAction != "" {
 			switch msg.String() {
@@ -296,8 +334,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 			case "a":
 				m.showAll = !m.showAll
-				m.list.SetItems(nil) // очищаем старый список
-				return m, loadPackagesCmd(m.showAll)
+				m.loading = true
+				if m.showAll {
+					m.loadingText = "Loading all packages…"
+				} else {
+					m.loadingText = "Loading installed packages…"
+				}
+				m.list.ResetFilter()
+				m.list.SetItems(nil)
+				return m, tea.Batch(loadPackagesCmd(m.showAll), spinnerTick())
 			}
 		}
 	}
@@ -326,7 +371,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) View() tea.View {
 	var content string
-	if m.confirmAction != "" {
+	if m.loading {
+		content = m.loadingView()
+	} else if m.confirmAction != "" {
 		content = m.viewConfirm()
 	} else {
 		leftW := m.width/2 - 1
@@ -562,4 +609,48 @@ func formatInfo(text string, width int) string {
 	}
 
 	return strings.Join(out, "\n")
+}
+
+func (m Model) loadingView() string {
+	frame := spinnerFrames[m.spinFrame%len(spinnerFrames)]
+
+	spin := lipgloss.NewStyle().Foreground(colAccent).Bold(true).Render(frame)
+	text := lipgloss.NewStyle().Foreground(colText).Bold(true).Render(" " + m.loadingText)
+	hint := lipgloss.NewStyle().Foreground(colMuted).Render("This may take a moment…")
+
+	box := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(colAccent).
+		Padding(1, 3).
+		Render(spin + text + "\n\n" + hint)
+
+	if m.width == 0 || m.height == 0 {
+		return box
+	}
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
+}
+
+// fastFilter — быстрый фильтр без fuzzy: простая подстрока (case-insensitive).
+// Fuzzy на 80k пакетов фризит UI на каждое нажатие клавиши.
+func fastFilter(term string, targets []string) []list.Rank {
+	term = strings.ToLower(term)
+	if term == "" {
+		ranks := make([]list.Rank, len(targets))
+		for i := range targets {
+			ranks[i] = list.Rank{Index: i}
+		}
+		return ranks
+	}
+
+	var ranks []list.Rank
+	for i, t := range targets {
+		if idx := strings.Index(t, term); idx >= 0 {
+			matched := make([]int, len(term))
+			for j := 0; j < len(term); j++ {
+				matched[j] = idx + j
+			}
+			ranks = append(ranks, list.Rank{Index: i, MatchedIndexes: matched})
+		}
+	}
+	return ranks
 }
