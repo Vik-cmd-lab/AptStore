@@ -47,6 +47,7 @@ go build -o aptstore .
 |---|---|
 | `j` / `↓`, `k` / `↑` | Move selection in package list |
 | `/` | Start filtering packages by name |
+| a | All/installed toggle |
 | `Enter` | Apply filter |
 | `Esc` | Clear filter / cancel modal |
 | `Tab` | Switch focus between package list and info pane |
