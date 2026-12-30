@@ -80,7 +80,6 @@ go build -o aptstore .
 - [x] Install / remove with confirmation modal
 - [x] Adaptive TokyoNight styling and status footer
 - [x] Browse all available APT packages (toggle installed/all)
-- [ ] Help overlay (`?`) with all keybindings
 - [ ] Manual list refresh
 - [ ] Improved performance for large package lists (~80k packages)
 - [ ] Prebuilt binaries via GitHub Releases
